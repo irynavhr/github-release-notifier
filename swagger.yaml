@@ -1,0 +1,205 @@
+openapi: "3.0.3"
+info:
+  title: GitHub Release Notifier
+  description: |
+    Subscribe to email notifications for new GitHub repository releases.
+    
+    **Authentication**: If `API_KEY` env var is set, include `X-API-Key: <key>` header on protected endpoints.
+  version: "1.0.0"
+
+servers:
+  - url: http://localhost:8000
+    description: Local development
+
+paths:
+  /api/subscribe:
+    post:
+      summary: Subscribe to GitHub repository releases
+      description: |
+        Creates a new email subscription for release notifications.
+        - Validates repository format (must be `owner/repo`)
+        - Verifies the repository exists on GitHub
+        - Records the latest release as `last_seen_tag` to avoid notifying about old releases
+      operationId: subscribe
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscribeRequest"
+            example:
+              email: "user@example.com"
+              repo: "golang/go"
+      responses:
+        "201":
+          description: Subscription created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionResponse"
+        "400":
+          description: Invalid repository format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                detail: "Invalid repository format. Use 'owner/repo'."
+        "404":
+          description: Repository not found on GitHub
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                detail: "Repository 'ghost/repo' not found."
+        "409":
+          description: Subscription already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                detail: "Subscription already exists."
+        "429":
+          description: GitHub API rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                detail: "GitHub API rate limit exceeded. Try again later."
+
+  /api/unsubscribe:
+    delete:
+      summary: Unsubscribe from GitHub repository releases
+      description: Deactivates an existing email subscription.
+      operationId: unsubscribe
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnsubscribeRequest"
+            example:
+              email: "user@example.com"
+              repo: "golang/go"
+      responses:
+        "200":
+          description: Successfully unsubscribed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+              example:
+                message: "Successfully unsubscribed."
+        "404":
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                detail: "Subscription not found."
+
+  /health:
+    get:
+      summary: Health check
+      operationId: health
+      security: []
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      operationId: metrics
+      security: []
+      responses:
+        "200":
+          description: Prometheus text format metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  schemas:
+    SubscribeRequest:
+      type: object
+      required: [email, repo]
+      properties:
+        email:
+          type: string
+          format: email
+          description: Subscriber email address
+          example: user@example.com
+        repo:
+          type: string
+          description: "GitHub repository in 'owner/repo' format"
+          example: golang/go
+
+    UnsubscribeRequest:
+      type: object
+      required: [email, repo]
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        repo:
+          type: string
+          example: golang/go
+
+    SubscriptionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        email:
+          type: string
+          example: user@example.com
+        repo:
+          type: string
+          example: golang/go
+        last_seen_tag:
+          type: string
+          nullable: true
+          example: v1.21.0
+        is_active:
+          type: boolean
+          example: true
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Successfully unsubscribed.
+
+    ErrorResponse:
+      type: object
+      properties:
+        detail:
+          type: string
+          example: Error description
